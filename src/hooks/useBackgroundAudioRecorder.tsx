@@ -1,11 +1,13 @@
 import {
   AudioModule,
   RecordingPresets,
+  requestNotificationPermissionsAsync,
   setAudioModeAsync,
   useAudioRecorder,
   useAudioRecorderState,
 } from "expo-audio";
 import { useCallback, useEffect } from "react";
+import { Platform } from "react-native";
 
 const recordingOptions = {
   ...RecordingPresets.HIGH_QUALITY,
@@ -21,10 +23,22 @@ export function useBackgroundAudioRecorder() {
 
   useEffect(() => {
     const setup = async () => {
-      const permission = await AudioModule.requestRecordingPermissionsAsync();
+      const recordingPermission =
+        await AudioModule.requestRecordingPermissionsAsync();
 
-      if (!permission.granted) {
+      if (!recordingPermission.granted) {
         throw new Error("Microphone permission denied");
+      }
+
+      if (Platform.OS === "android") {
+        const notificationPermission =
+          await requestNotificationPermissionsAsync();
+
+        if (!notificationPermission.granted) {
+          throw new Error(
+            "Notification permission is required for background recording",
+          );
+        }
       }
 
       await setAudioModeAsync({

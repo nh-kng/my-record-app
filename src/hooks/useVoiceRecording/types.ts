@@ -13,6 +13,7 @@ export type UseVoiceRecordingResult = {
   isRecording: boolean;
   isPaused: boolean;
   isProcessing: boolean;
+  durationMillis: number;
   startRecording: () => Promise<void>;
   pauseRecording: () => Promise<void>;
   resumeRecording: () => Promise<void>;

@@ -11,6 +11,8 @@ import {
   type UseVoiceRecordingResult,
 } from "./types";
 
+export type { RecordedAudio } from "./types";
+
 const WEB_MIME_TYPES = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
 
 const getSupportedMimeType = () => {
@@ -345,6 +347,7 @@ export const useVoiceRecording = ({
     isRecording,
     isPaused,
     isProcessing,
+    durationMillis: recorderStateRef.current.durationMillis,
     startRecording,
     pauseRecording,
     resumeRecording,

@@ -1,6 +1,7 @@
 import {
   AudioQuality,
   IOSOutputFormat,
+  requestNotificationPermissionsAsync,
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
   useAudioRecorder,
@@ -9,11 +10,13 @@ import {
 } from "expo-audio";
 import { File } from "expo-file-system";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import {
   type UseVoiceRecordingProps,
   type UseVoiceRecordingResult,
 } from "./types";
+
+export type { RecordedAudio } from "./types";
 
 const NATIVE_MIME_TYPE = "audio/mp4";
 const NATIVE_FILE_NAME = "recording.m4a";
@@ -49,6 +52,7 @@ const setRecordingAudioMode = async (allowsRecording: boolean) => {
     shouldPlayInBackground: false,
     shouldRouteThroughEarpiece: false,
     interruptionMode: "doNotMix",
+    ...(allowsRecording ? { allowsBackgroundRecording: true } : null),
   });
 };
 
@@ -134,6 +138,17 @@ export const useVoiceRecording = ({
           if (!permissionResponse.granted) {
             console.error("Permission to record was denied");
             return;
+          }
+
+          if (Platform.OS === "android") {
+            const notificationPermission =
+              await requestNotificationPermissionsAsync();
+            if (!notificationPermission.granted) {
+              console.error(
+                "Notification permission is required for background recording",
+              );
+              return;
+            }
           }
 
           await waitForActiveApp();
@@ -318,6 +333,7 @@ export const useVoiceRecording = ({
     isRecording,
     isPaused,
     isProcessing,
+    durationMillis: recorderStateRef.current.durationMillis,
     startRecording,
     pauseRecording,
     resumeRecording,
