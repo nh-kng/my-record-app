@@ -1,18 +1,13 @@
+import { useVoiceNotesState } from "@/components/pages/voice-notes/VoiceNotesStateProvider";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { BottomTabInset, MaxContentWidth, Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { useAudioPlayback } from "@/hooks/useAudioPlayback";
-import { useRecordingNotification } from "@/hooks/useRecordingNotification";
-import {
-  useVoiceRecording,
-  type RecordedAudio,
-} from "@/hooks/useVoiceRecording";
 import { SymbolView, type AndroidSymbol, type SFSymbol } from "expo-symbols";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Animated,
-  AppState,
   Easing,
   Platform,
   Pressable,
@@ -50,61 +45,24 @@ const formatBytes = (bytes: number) => {
   return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unitIndex]}`;
 };
 
-type Status = "idle" | "recording" | "paused" | "processing" | "denied";
-
 export default function RecorderScreen() {
   const theme = useTheme();
-  const [lastAudio, setLastAudio] = useState<RecordedAudio | null>(null);
   const [permissionDenied, setPermissionDenied] = useState(false);
-  const [audioLevel, setAudioLevel] = useState(0);
-  const [isInBackground, setIsInBackground] = useState(false);
-  const isRecordingRef = useRef(false);
 
   const {
-    isRecording,
-    isPaused,
-    isProcessing,
-    durationMillis,
+    recordState,
+    elapsedMs,
+    audioLevel,
+    lastAudio,
     startRecording,
     pauseRecording,
     resumeRecording,
     stopRecording,
     cancelRecording,
-  } = useVoiceRecording({
-    onCreateVoiceMessage: (audio) => {
-      setLastAudio(audio);
-    },
-    onAudioLevel: (level) => {
-      setAudioLevel(level);
-    },
-  });
+    clearLastAudio,
+  } = useVoiceNotesState();
 
   const playback = useAudioPlayback(lastAudio);
-
-  useRecordingNotification({
-    isActive: isRecording || isPaused,
-    isPaused,
-    durationMillis,
-    onPause: pauseRecording,
-    onResume: resumeRecording,
-    onStop: stopRecording,
-    onCancel: cancelRecording,
-  });
-
-  useEffect(() => {
-    isRecordingRef.current = isRecording;
-  }, [isRecording]);
-
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (next) => {
-      if (next === "active") {
-        setIsInBackground(false);
-      } else if (isRecordingRef.current) {
-        setIsInBackground(true);
-      }
-    });
-    return () => subscription.remove();
-  }, []);
 
   const handleStart = useCallback(async () => {
     setPermissionDenied(false);
@@ -114,6 +72,10 @@ export default function RecorderScreen() {
       setPermissionDenied(true);
     }
   }, [startRecording]);
+
+  const isRecording = recordState === "recording";
+  const isPaused = recordState === "paused";
+  const isProcessing = recordState === "stopping";
 
   if (permissionDenied) {
     return (
@@ -147,14 +109,6 @@ export default function RecorderScreen() {
     );
   }
 
-  const status: Status = isProcessing
-    ? "processing"
-    : isRecording
-      ? "recording"
-      : isPaused
-        ? "paused"
-        : "idle";
-
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
@@ -165,24 +119,23 @@ export default function RecorderScreen() {
         {supportsBackgroundRecording && (
           <ThemedView type="backgroundElement" style={styles.backgroundBadge}>
             <SymbolView
-              tintColor={isInBackground && isRecording ? "#E11D48" : theme.text}
+              tintColor={isRecording ? "#E11D48" : theme.text}
               name={{
-                ios:
-                  isInBackground && isRecording ? "circle.fill" : "lock.shield",
-                android: isInBackground && isRecording ? "circle" : "lock",
+                ios: isRecording ? "circle.fill" : "lock.shield",
+                android: isRecording ? "circle" : "lock",
                 web: "lock",
               }}
               size={14}
             />
             <ThemedText type="small">
-              {isInBackground && isRecording
+              {isRecording
                 ? "Recording in background"
                 : "Background recording enabled"}
             </ThemedText>
           </ThemedView>
         )}
 
-        {status === "idle" && (
+        {recordState === "idle" && (
           <PrimaryButton
             onPress={handleStart}
             label="Start recording"
@@ -191,7 +144,7 @@ export default function RecorderScreen() {
           />
         )}
 
-        {status === "processing" && (
+        {isProcessing && (
           <ThemedView type="backgroundElement" style={styles.processingCard}>
             <ThemedText type="small" themeColor="textSecondary">
               Saving recording…
@@ -199,10 +152,10 @@ export default function RecorderScreen() {
           </ThemedView>
         )}
 
-        {(status === "recording" || status === "paused") && (
+        {(isRecording || isPaused) && (
           <LiveRecordingNotification
-            status={status}
-            durationMillis={durationMillis}
+            status={isPaused ? "paused" : "recording"}
+            durationMillis={elapsedMs}
             audioLevel={audioLevel}
             onStop={stopRecording}
             onPause={pauseRecording}
@@ -211,7 +164,7 @@ export default function RecorderScreen() {
           />
         )}
 
-        {lastAudio && status !== "processing" && (
+        {lastAudio && !isProcessing && (
           <ThemedView type="backgroundElement" style={styles.lastCard}>
             <View style={styles.lastCardHeader}>
               <ThemedText type="smallBold">Last recording</ThemedText>
@@ -248,6 +201,19 @@ export default function RecorderScreen() {
             <ThemedText type="small" themeColor="textSecondary">
               {lastAudio.mimeType} · {formatBytes(lastAudio.blob.size)}
             </ThemedText>
+            <Pressable
+              onPress={clearLastAudio}
+              hitSlop={8}
+              style={({ pressed }) => [
+                styles.discardButton,
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+            >
+              <ThemedText type="small" themeColor="textSecondary">
+                Discard
+              </ThemedText>
+            </Pressable>
           </ThemedView>
         )}
       </SafeAreaView>
@@ -437,10 +403,6 @@ function LiveRecordingNotification({
           ]}
         />
       </View>
-
-      <ThemedText type="small" themeColor="textSecondary">
-        Level: {Math.round(audioLevel * 100)}%
-      </ThemedText>
 
       <View style={styles.liveActions}>
         {actions.map((action) =>
@@ -637,6 +599,10 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: "center",
     justifyContent: "center",
+  },
+  discardButton: {
+    alignSelf: "flex-start",
+    paddingVertical: Spacing.one,
   },
   pressed: {
     opacity: 0.7,
