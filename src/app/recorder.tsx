@@ -1,17 +1,25 @@
-import { SymbolView, type AndroidSymbol, type SFSymbol } from "expo-symbols";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Platform, Pressable, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { BottomTabInset, MaxContentWidth, Spacing } from "@/constants/theme";
+import { useTheme } from "@/hooks/use-theme";
 import { useAudioPlayback } from "@/hooks/useAudioPlayback";
+import { useRecordingNotification } from "@/hooks/useRecordingNotification";
 import {
   useVoiceRecording,
   type RecordedAudio,
 } from "@/hooks/useVoiceRecording";
-import { useTheme } from "@/hooks/use-theme";
+import { SymbolView, type AndroidSymbol, type SFSymbol } from "expo-symbols";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Animated,
+  AppState,
+  Easing,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 const supportsBackgroundRecording =
   Platform.OS === "ios" || Platform.OS === "android";
@@ -73,6 +81,16 @@ export default function RecorderScreen() {
 
   const playback = useAudioPlayback(lastAudio);
 
+  useRecordingNotification({
+    isActive: isRecording || isPaused,
+    isPaused,
+    durationMillis,
+    onPause: pauseRecording,
+    onResume: resumeRecording,
+    onStop: stopRecording,
+    onCancel: cancelRecording,
+  });
+
   useEffect(() => {
     isRecordingRef.current = isRecording;
   }, [isRecording]);
@@ -113,7 +131,8 @@ export default function RecorderScreen() {
               styles.primaryButton,
               pressed && styles.pressed,
             ]}
-            accessibilityRole="button">
+            accessibilityRole="button"
+          >
             <SymbolView
               tintColor="#ffffff"
               name={{ ios: "mic.fill", android: "mic", web: "mic" }}
@@ -136,22 +155,6 @@ export default function RecorderScreen() {
         ? "paused"
         : "idle";
 
-  const statusLabel: Record<Status, string> = {
-    idle: "Ready to record",
-    recording: "Recording",
-    paused: "Paused",
-    processing: "Saving…",
-    denied: "Permission denied",
-  };
-
-  const statusColor: Record<Status, string> = {
-    idle: theme.textSecondary,
-    recording: "#E11D48",
-    paused: "#F59E0B",
-    processing: theme.textSecondary,
-    denied: "#E11D48",
-  };
-
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
@@ -160,9 +163,7 @@ export default function RecorderScreen() {
         </ThemedText>
 
         {supportsBackgroundRecording && (
-          <ThemedView
-            type="backgroundElement"
-            style={styles.backgroundBadge}>
+          <ThemedView type="backgroundElement" style={styles.backgroundBadge}>
             <SymbolView
               tintColor={isInBackground && isRecording ? "#E11D48" : theme.text}
               name={{
@@ -181,103 +182,34 @@ export default function RecorderScreen() {
           </ThemedView>
         )}
 
-        <ThemedView type="backgroundElement" style={styles.statusCard}>
-          <ThemedText type="small" style={{ color: statusColor[status] }}>
-            {statusLabel[status].toUpperCase()}
-          </ThemedText>
-          <ThemedText type="title" style={styles.timer}>
-            {formatDuration(durationMillis)}
-          </ThemedText>
+        {status === "idle" && (
+          <PrimaryButton
+            onPress={handleStart}
+            label="Start recording"
+            iosIcon="mic.fill"
+            androidIcon="mic"
+          />
+        )}
 
-          <View
-            style={[
-              styles.meterTrack,
-              { backgroundColor: theme.background },
-            ]}>
-            <View
-              style={[
-                styles.meterFill,
-                {
-                  backgroundColor:
-                    status === "paused" ? "#F59E0B" : "#E11D48",
-                  width: `${Math.max(2, audioLevel * 100)}%`,
-                },
-              ]}
-            />
-          </View>
-
-          <ThemedText type="small" themeColor="textSecondary">
-            Level: {Math.round(audioLevel * 100)}%
-          </ThemedText>
-        </ThemedView>
-
-        <View style={styles.controls}>
-          {status === "idle" && (
-            <PrimaryButton
-              onPress={handleStart}
-              label="Start recording"
-              iosIcon="mic.fill"
-              androidIcon="mic"
-            />
-          )}
-
-          {status === "recording" && (
-            <View style={styles.controlsRow}>
-              <SecondaryButton
-                onPress={pauseRecording}
-                label="Pause"
-                iosIcon="pause.fill"
-                androidIcon="pause"
-              />
-              <PrimaryButton
-                onPress={stopRecording}
-                label="Stop"
-                iosIcon="stop.fill"
-                androidIcon="stop"
-              />
-            </View>
-          )}
-
-          {status === "paused" && (
-            <View style={styles.controlsRow}>
-              <SecondaryButton
-                onPress={resumeRecording}
-                label="Resume"
-                iosIcon="play.fill"
-                androidIcon="play_arrow"
-              />
-              <PrimaryButton
-                onPress={stopRecording}
-                label="Stop"
-                iosIcon="stop.fill"
-                androidIcon="stop"
-              />
-            </View>
-          )}
-
-          {(status === "recording" || status === "paused") && (
-            <Pressable
-              onPress={cancelRecording}
-              style={({ pressed }) => [
-                styles.cancelButton,
-                pressed && styles.pressed,
-              ]}
-              accessibilityRole="button">
-              <ThemedText type="smallBold" themeColor="textSecondary">
-                Cancel recording
-              </ThemedText>
-            </Pressable>
-          )}
-
-          {status === "processing" && (
-            <ThemedText
-              type="small"
-              themeColor="textSecondary"
-              style={styles.processingLabel}>
+        {status === "processing" && (
+          <ThemedView type="backgroundElement" style={styles.processingCard}>
+            <ThemedText type="small" themeColor="textSecondary">
               Saving recording…
             </ThemedText>
-          )}
-        </View>
+          </ThemedView>
+        )}
+
+        {(status === "recording" || status === "paused") && (
+          <LiveRecordingNotification
+            status={status}
+            durationMillis={durationMillis}
+            audioLevel={audioLevel}
+            onStop={stopRecording}
+            onPause={pauseRecording}
+            onResume={resumeRecording}
+            onCancel={cancelRecording}
+          />
+        )}
 
         {lastAudio && status !== "processing" && (
           <ThemedView type="backgroundElement" style={styles.lastCard}>
@@ -291,17 +223,14 @@ export default function RecorderScreen() {
                   styles.playButton,
                   {
                     backgroundColor: "#E11D48",
-                    opacity: !playback.isLoaded
-                      ? 0.5
-                      : pressed
-                        ? 0.7
-                        : 1,
+                    opacity: !playback.isLoaded ? 0.5 : pressed ? 0.7 : 1,
                   },
                 ]}
                 accessibilityRole="button"
                 accessibilityLabel={
                   playback.isPlaying ? "Pause playback" : "Play recording"
-                }>
+                }
+              >
                 <SymbolView
                   tintColor="#ffffff"
                   name={{
@@ -341,7 +270,8 @@ function PrimaryButton({
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
-      accessibilityRole="button">
+      accessibilityRole="button"
+    >
       <SymbolView
         tintColor="#ffffff"
         name={{ ios: iosIcon, android: androidIcon, web: androidIcon }}
@@ -354,34 +284,223 @@ function PrimaryButton({
   );
 }
 
-function SecondaryButton({
-  onPress,
-  label,
-  iosIcon,
-  androidIcon,
-}: {
-  onPress: () => void;
-  label: string;
+const LIVE_NOTIFICATION_ACTIONS: readonly {
   iosIcon: SFSymbol;
   androidIcon: AndroidSymbol;
+}[] = [
+  { iosIcon: "stop.fill", androidIcon: "stop" },
+  { iosIcon: "pause.fill", androidIcon: "pause" },
+  { iosIcon: "xmark", androidIcon: "close" },
+];
+
+function LiveRecordingNotification({
+  status,
+  durationMillis,
+  audioLevel,
+  onStop,
+  onPause,
+  onResume,
+  onCancel,
+}: {
+  status: "recording" | "paused";
+  durationMillis: number;
+  audioLevel: number;
+  onStop: () => void;
+  onPause: () => void;
+  onResume: () => void;
+  onCancel: () => void;
 }) {
   const theme = useTheme();
+  const pulse = useRef(new Animated.Value(0)).current;
+  const isPaused = status === "paused";
+
+  useEffect(() => {
+    if (isPaused) {
+      pulse.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, {
+          toValue: 1,
+          duration: 900,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulse, {
+          toValue: 0,
+          duration: 900,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [isPaused, pulse]);
+
+  const dotOpacity = pulse.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.4, 1],
+  });
+  const dotScale = pulse.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.85, 1.15],
+  });
+
+  const accentColor = isPaused ? "#F59E0B" : "#E11D48";
+  const actions: {
+    label: string;
+    onPress: () => void;
+    iosIcon: SFSymbol;
+    androidIcon: AndroidSymbol;
+    variant: "primary" | "secondary";
+  }[] = [
+    {
+      label: "Stop",
+      onPress: onStop,
+      iosIcon: LIVE_NOTIFICATION_ACTIONS[0].iosIcon,
+      androidIcon: LIVE_NOTIFICATION_ACTIONS[0].androidIcon,
+      variant: "primary",
+    },
+    {
+      label: isPaused ? "Resume" : "Pause",
+      onPress: isPaused ? onResume : onPause,
+      iosIcon: isPaused ? "play.fill" : LIVE_NOTIFICATION_ACTIONS[1].iosIcon,
+      androidIcon: isPaused
+        ? "play_arrow"
+        : LIVE_NOTIFICATION_ACTIONS[1].androidIcon,
+      variant: "secondary",
+    },
+    {
+      label: "Cancel",
+      onPress: onCancel,
+      iosIcon: LIVE_NOTIFICATION_ACTIONS[2].iosIcon,
+      androidIcon: LIVE_NOTIFICATION_ACTIONS[2].androidIcon,
+      variant: "secondary",
+    },
+  ];
+
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.secondaryButton,
-        { borderColor: theme.backgroundSelected },
-        pressed && styles.pressed,
+    <View
+      style={[
+        styles.liveNotification,
+        {
+          borderColor: accentColor,
+          backgroundColor: theme.backgroundElement,
+        },
       ]}
-      accessibilityRole="button">
-      <SymbolView
-        tintColor={theme.text}
-        name={{ ios: iosIcon, android: androidIcon, web: androidIcon }}
-        size={18}
-      />
-      <ThemedText type="smallBold">{label}</ThemedText>
-    </Pressable>
+      accessibilityLiveRegion="polite"
+      accessibilityLabel={
+        isPaused
+          ? `Recording paused at ${formatDuration(durationMillis)}`
+          : `Recording live, ${formatDuration(durationMillis)}`
+      }
+    >
+      <View style={[styles.liveAccentBar, { backgroundColor: accentColor }]} />
+
+      <View style={styles.liveHeader}>
+        <View style={styles.liveHeaderLeft}>
+          <Animated.View
+            style={[
+              styles.liveDot,
+              {
+                backgroundColor: accentColor,
+                opacity: dotOpacity,
+                transform: [{ scale: dotScale }],
+              },
+            ]}
+          />
+          <ThemedText
+            type="smallBold"
+            style={[styles.liveBadge, { color: accentColor }]}
+          >
+            {isPaused ? "PAUSED" : "LIVE"}
+          </ThemedText>
+        </View>
+        <ThemedText
+          type="title"
+          style={[styles.liveTimer, { color: theme.text }]}
+        >
+          {formatDuration(durationMillis)}
+        </ThemedText>
+      </View>
+
+      <View style={[styles.meterTrack, { backgroundColor: theme.background }]}>
+        <View
+          style={[
+            styles.meterFill,
+            {
+              backgroundColor: accentColor,
+              width: `${Math.max(2, audioLevel * 100)}%`,
+            },
+          ]}
+        />
+      </View>
+
+      <ThemedText type="small" themeColor="textSecondary">
+        Level: {Math.round(audioLevel * 100)}%
+      </ThemedText>
+
+      <View style={styles.liveActions}>
+        {actions.map((action) =>
+          action.variant === "primary" ? (
+            <Pressable
+              key={action.label}
+              onPress={action.onPress}
+              style={({ pressed }) => [
+                styles.liveActionButton,
+                styles.liveActionPrimary,
+                { backgroundColor: accentColor },
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={action.label}
+            >
+              <SymbolView
+                tintColor="#ffffff"
+                name={{
+                  ios: action.iosIcon,
+                  android: action.androidIcon,
+                  web: action.androidIcon,
+                }}
+                size={18}
+              />
+              <ThemedText
+                type="smallBold"
+                style={styles.liveActionPrimaryLabel}
+              >
+                {action.label}
+              </ThemedText>
+            </Pressable>
+          ) : (
+            <Pressable
+              key={action.label}
+              onPress={action.onPress}
+              style={({ pressed }) => [
+                styles.liveActionButton,
+                styles.liveActionSecondary,
+                { borderColor: theme.backgroundSelected },
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={action.label}
+            >
+              <SymbolView
+                tintColor={theme.text}
+                name={{
+                  ios: action.iosIcon,
+                  android: action.androidIcon,
+                  web: action.androidIcon,
+                }}
+                size={18}
+              />
+              <ThemedText type="smallBold">{action.label}</ThemedText>
+            </Pressable>
+          ),
+        )}
+      </View>
+    </View>
   );
 }
 
@@ -411,33 +530,83 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.one,
     borderRadius: Spacing.four,
   },
-  statusCard: {
+  processingCard: {
     alignItems: "center",
-    gap: Spacing.two,
     paddingVertical: Spacing.five,
     paddingHorizontal: Spacing.four,
     borderRadius: Spacing.four,
   },
-  timer: {
+  liveNotification: {
+    position: "relative",
+    borderRadius: Spacing.four,
+    borderWidth: 1,
+    paddingVertical: Spacing.four,
+    paddingHorizontal: Spacing.four,
+    gap: Spacing.three,
+    overflow: "hidden",
+  },
+  liveAccentBar: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 3,
+  },
+  liveHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  liveHeaderLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.two,
+  },
+  liveDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  liveBadge: {
+    letterSpacing: 1.2,
+  },
+  liveTimer: {
     fontVariant: ["tabular-nums"],
+    fontSize: 36,
+    lineHeight: 40,
+    fontWeight: "600",
   },
   meterTrack: {
     width: "100%",
     height: 8,
     borderRadius: 4,
     overflow: "hidden",
-    marginTop: Spacing.two,
   },
   meterFill: {
     height: "100%",
     borderRadius: 4,
   },
-  controls: {
-    gap: Spacing.three,
-  },
-  controlsRow: {
+  liveActions: {
     flexDirection: "row",
-    gap: Spacing.three,
+    gap: Spacing.two,
+  },
+  liveActionButton: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.two,
+    paddingVertical: Spacing.three,
+    borderRadius: Spacing.four,
+  },
+  liveActionPrimary: {
+    paddingHorizontal: Spacing.two,
+  },
+  liveActionPrimaryLabel: {
+    color: "#ffffff",
+  },
+  liveActionSecondary: {
+    borderWidth: 1,
   },
   primaryButton: {
     flexDirection: "row",
@@ -451,25 +620,6 @@ const styles = StyleSheet.create({
   },
   primaryButtonLabel: {
     color: "#ffffff",
-  },
-  secondaryButton: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.two,
-    paddingVertical: Spacing.three,
-    paddingHorizontal: Spacing.four,
-    borderRadius: Spacing.four,
-    borderWidth: 1,
-  },
-  cancelButton: {
-    alignSelf: "center",
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.three,
-  },
-  processingLabel: {
-    textAlign: "center",
   },
   lastCard: {
     gap: Spacing.one,

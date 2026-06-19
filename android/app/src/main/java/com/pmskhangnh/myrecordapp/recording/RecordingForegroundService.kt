@@ -1,0 +1,249 @@
+package com.pmskhangnh.myrecordapp.recording
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import com.pmskhangnh.myrecordapp.MainActivity
+import com.pmskhangnh.myrecordapp.R
+
+class RecordingForegroundService : Service() {
+
+  override fun onBind(intent: Intent?): IBinder? = null
+
+  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    val action = intent?.action ?: ACTION_START
+    when (action) {
+      ACTION_START -> handleStart(
+        elapsedAtStartMillis = intent?.getLongExtra(EXTRA_ELAPSED_MILLIS, 0L) ?: 0L,
+      )
+      ACTION_SET_PAUSED -> handleSetPaused(
+        paused = intent?.getBooleanExtra(EXTRA_PAUSED, false) ?: false,
+        elapsedMillis = intent?.getLongExtra(EXTRA_ELAPSED_MILLIS, 0L) ?: 0L,
+      )
+      ACTION_STOP -> handleStop()
+    }
+    return START_NOT_STICKY
+  }
+
+  private fun handleStart(elapsedAtStartMillis: Long) {
+    ensureChannel()
+    val notification = buildNotification(
+      paused = false,
+      elapsedMillis = elapsedAtStartMillis,
+    )
+    startForegroundCompat(NOTIFICATION_ID, notification)
+  }
+
+  private fun handleSetPaused(paused: Boolean, elapsedMillis: Long) {
+    val notification = buildNotification(
+      paused = paused,
+      elapsedMillis = elapsedMillis,
+    )
+    val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    manager.notify(NOTIFICATION_ID, notification)
+  }
+
+  private fun handleStop() {
+    val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    manager.cancel(NOTIFICATION_ID)
+    stopForeground(STOP_FOREGROUND_REMOVE)
+    stopSelf()
+  }
+
+  override fun onDestroy() {
+    val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    manager.cancel(NOTIFICATION_ID)
+    super.onDestroy()
+  }
+
+  private fun startForegroundCompat(id: Int, notification: Notification) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      startForeground(id, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+    } else {
+      startForeground(id, notification)
+    }
+  }
+
+  private fun ensureChannel() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+      return
+    }
+    val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (manager.getNotificationChannel(CHANNEL_ID) != null) {
+      return
+    }
+    val channel = NotificationChannel(
+      CHANNEL_ID,
+      getString(R.string.recording_notification_channel_name),
+      NotificationManager.IMPORTANCE_LOW,
+    ).apply {
+      description = getString(R.string.recording_notification_channel_description)
+      setShowBadge(false)
+      enableLights(false)
+      enableVibration(false)
+      setSound(null, null)
+    }
+    manager.createNotificationChannel(channel)
+  }
+
+  private fun buildNotification(paused: Boolean, elapsedMillis: Long): Notification {
+    val accentColor = if (paused) {
+      R.color.recording_accent_paused
+    } else {
+      R.color.recording_accent
+    }
+
+    val openAppIntent = Intent(this, MainActivity::class.java).apply {
+      flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+    }
+    val openAppPending = PendingIntent.getActivity(
+      this,
+      REQUEST_OPEN,
+      openAppIntent,
+      pendingIntentFlags(mutable = false),
+    )
+
+    val titleRes = if (paused) {
+      R.string.recording_notification_title_paused
+    } else {
+      R.string.recording_notification_title
+    }
+
+    val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+      .setSmallIcon(R.drawable.ic_notif_mic)
+      .setColor(getColor(accentColor))
+      .setContentTitle(getString(titleRes))
+      .setContentText(getString(R.string.recording_notification_text))
+      .setContentIntent(openAppPending)
+      .setOngoing(true)
+      .setOnlyAlertOnce(true)
+      .setShowWhen(false)
+      .setCategory(NotificationCompat.CATEGORY_SERVICE)
+      .setPriority(NotificationCompat.PRIORITY_LOW)
+      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+      .setColorized(false)
+
+    if (paused) {
+      builder.setUsesChronometer(false)
+      builder.setContentText(formatElapsed(elapsedMillis))
+    } else {
+      val now = System.currentTimeMillis()
+      builder.setUsesChronometer(true)
+      builder.setWhen(now - elapsedMillis)
+      builder.setChronometerCountDown(false)
+    }
+
+    builder.addAction(
+      NotificationCompat.Action.Builder(
+        if (paused) R.drawable.ic_notif_play else R.drawable.ic_notif_pause,
+        getString(
+          if (paused) R.string.recording_notification_action_resume
+          else R.string.recording_notification_action_pause
+        ),
+        actionPending(ACTION_TOGGLE_PAUSE),
+      ).build()
+    )
+    builder.addAction(
+      NotificationCompat.Action.Builder(
+        R.drawable.ic_notif_stop,
+        getString(R.string.recording_notification_action_stop),
+        actionPending(ACTION_STOP),
+      ).build()
+    )
+    builder.addAction(
+      NotificationCompat.Action.Builder(
+        R.drawable.ic_notif_close,
+        getString(R.string.recording_notification_action_cancel),
+        actionPending(ACTION_CANCEL),
+      ).build()
+    )
+
+    return builder.build()
+  }
+
+  private fun actionPending(action: String): PendingIntent {
+    val intent = Intent(this, RecordingActionReceiver::class.java).apply {
+      this.action = action
+      setPackage(packageName)
+    }
+    return PendingIntent.getBroadcast(
+      this,
+      action.hashCode(),
+      intent,
+      pendingIntentFlags(mutable = false),
+    )
+  }
+
+  private fun pendingIntentFlags(mutable: Boolean): Int {
+    var flags = PendingIntent.FLAG_UPDATE_CURRENT
+    if (mutable) {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        flags = flags or PendingIntent.FLAG_MUTABLE
+      }
+    } else {
+      flags = flags or PendingIntent.FLAG_IMMUTABLE
+    }
+    return flags
+  }
+
+  private fun formatElapsed(elapsedMillis: Long): String {
+    val totalSeconds = (elapsedMillis / 1000).coerceAtLeast(0)
+    val hours = totalSeconds / 3600
+    val minutes = (totalSeconds % 3600) / 60
+    val seconds = totalSeconds % 60
+    return if (hours > 0) {
+      String.format("%d:%02d:%02d", hours, minutes, seconds)
+    } else {
+      String.format("%02d:%02d", minutes, seconds)
+    }
+  }
+
+  companion object {
+    const val CHANNEL_ID = "recording_foreground_v1"
+    const val NOTIFICATION_ID = 8411
+    const val ACTION_START = "com.pmskhangnh.myrecordapp.action.START"
+    const val ACTION_SET_PAUSED = "com.pmskhangnh.myrecordapp.action.SET_PAUSED"
+    const val ACTION_STOP = "com.pmskhangnh.myrecordapp.action.STOP"
+    const val ACTION_TOGGLE_PAUSE = "com.pmskhangnh.myrecordapp.action.TOGGLE_PAUSE"
+    const val ACTION_CANCEL = "com.pmskhangnh.myrecordapp.action.CANCEL"
+    const val EXTRA_ELAPSED_MILLIS = "extra_elapsed_millis"
+    const val EXTRA_PAUSED = "extra_paused"
+    private const val REQUEST_OPEN = 101
+
+    fun start(context: Context, elapsedAtStartMillis: Long) {
+      val intent = Intent(context, RecordingForegroundService::class.java).apply {
+        action = ACTION_START
+        putExtra(EXTRA_ELAPSED_MILLIS, elapsedAtStartMillis)
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        context.startForegroundService(intent)
+      } else {
+        context.startService(intent)
+      }
+    }
+
+    fun setPaused(context: Context, paused: Boolean, elapsedMillis: Long) {
+      val intent = Intent(context, RecordingForegroundService::class.java).apply {
+        action = ACTION_SET_PAUSED
+        putExtra(EXTRA_PAUSED, paused)
+        putExtra(EXTRA_ELAPSED_MILLIS, elapsedMillis)
+      }
+      context.startService(intent)
+    }
+
+    fun stop(context: Context) {
+      val intent = Intent(context, RecordingForegroundService::class.java).apply {
+        action = ACTION_STOP
+      }
+      context.startService(intent)
+    }
+  }
+}
