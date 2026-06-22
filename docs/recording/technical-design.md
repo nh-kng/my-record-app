@@ -2,15 +2,15 @@
 
 ## Ownership
 
-| Concern | Current owner |
-| --- | --- |
-| Native and web recorder lifecycle | `src/hooks/useVoiceRecording/` |
-| Shared recording state | `VoiceNotesStateProvider.tsx` |
-| Recorder screen and latest playback | `src/app/recorder.tsx` |
-| Cross-screen controls and timer | `FloatingRecordingWidget.tsx` |
-| Input discovery and persistence | `src/hooks/useMicrophoneSelection/` |
-| Android notification bridge | `src/modules/recording-notification/` |
-| Android foreground service | `android/.../recording/` |
+| Concern                             | Current owner                         |
+| ----------------------------------- | ------------------------------------- |
+| Native and web recorder lifecycle   | `src/hooks/useChunkRecording/`        |
+| Shared recording state              | `RecordStateProvider.tsx`             |
+| Recorder screen and latest playback | `src/app/recorder.tsx`                |
+| Cross-screen controls and timer     | `FloatingRecordingWidget.tsx`         |
+| Input discovery and persistence     | `src/hooks/useMicrophoneSelection/`   |
+| Android notification bridge         | `src/modules/recording-notification/` |
+| Android foreground service          | `android/.../recording/`              |
 
 ## State model
 
@@ -26,18 +26,31 @@ flags, while recording operations pass through a promise queue to prevent races.
 
 ## Output contract
 
-Completed output is represented as:
+Completed output is represented as an ordered chunk session:
 
 ```ts
-type RecordedAudio = {
-  blob: Blob;
-  fileName: string;
+type RecordingChunk = {
+  sequence: number;
+  uri: string;
+  sizeBytes: number;
   mimeType: string;
+  createdAt: number;
+  isFinal: boolean;
+};
+
+type RecordingSession = {
+  id: string;
+  chunks: RecordingChunk[];
+  playbackUris: string[];
+  createdAt: number;
+  durationMillis: number;
+  totalSizeBytes: number;
 };
 ```
 
-Native platforms wrap the finalized URI with `expo-file-system`'s `File`. Web
-fetches the recorder blob URL and revokes it after copying the `Blob`.
+Android emits PCM WAV chunks, iOS emits AAC M4A chunks, and web emits the first
+MIME type supported by `MediaRecorder`. Completed sessions play through an
+ordered `expo-audio` playlist instead of merging container files.
 
 ## Design constraints
 
@@ -49,4 +62,3 @@ fetches the recorder blob URL and revokes it after copying the `Blob`.
   authority for the saved file.
 - Native permission or service changes must stay aligned between `app.json` and
   checked-in Android/iOS projects.
-

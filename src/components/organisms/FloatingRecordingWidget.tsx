@@ -1,11 +1,11 @@
-import { useVoiceNotesState } from "@/components/pages/voice-notes/VoiceNotesStateProvider";
-import {
-  formatElapsedTime,
-  useRecordingTimer,
-} from "@/components/pages/voice-notes/useRecordingTimer";
 import { useThemeTokens } from "@/components/theme/useThemeTokens";
 import { ThemedText } from "@/components/themed-text";
 import { useRecordingNotification } from "@/hooks/useRecordingNotification";
+import {
+  formatElapsedTime,
+  useRecordingTimer,
+} from "@/hooks/useRecordingTimer";
+import { useRecordState } from "@/providers/recorder/RecordStateProvider";
 import { useRouter } from "expo-router";
 import { SymbolView, type AndroidSymbol, type SFSymbol } from "expo-symbols";
 import React, { useCallback } from "react";
@@ -39,7 +39,7 @@ export function FloatingRecordingWidget() {
     stopRecording,
     cancelRecording,
     setElapsedMs,
-  } = useVoiceNotesState();
+  } = useRecordState();
 
   useRecordingTimer(recordState, setElapsedMs);
 
@@ -143,7 +143,10 @@ export function FloatingRecordingWidget() {
             webName="stop"
             color={accentColor}
             size={20}
-            style={[styles.stopButton, { backgroundColor: tokens.surface, borderColor: accentColor }]}
+            style={[
+              styles.stopButton,
+              { backgroundColor: tokens.surface, borderColor: accentColor },
+            ]}
             accessibilityLabel="Stop recording"
           />
 

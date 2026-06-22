@@ -5,6 +5,46 @@ __metadata:
   version: 10
   cacheKey: 10c0
 
+"@asolerp/react-native-audio-chunk-recorder@npm:0.3.11":
+  version: 0.3.11
+  resolution: "@asolerp/react-native-audio-chunk-recorder@npm:0.3.11"
+  dependencies:
+    jotai: "npm:>=1.0.0"
+  peerDependencies:
+    react: ">=16.8.0 <20.0.0"
+    react-native: ">=0.60.0"
+  dependenciesMeta:
+    jotai:
+      optional: true
+  peerDependenciesMeta:
+    react:
+      optional: false
+    react-native:
+      optional: false
+  checksum: 10c0/fbe8938c7898e30e57f6e35fec8d5fa83b98860da15f09c2ddb3a87e1d5b8c21b4ba3cdd3ed07880d8377067f7b8813fcf682137992e8bba9d6543f50152a76b
+  languageName: node
+  linkType: hard
+
+"@asolerp/react-native-audio-chunk-recorder@patch:@asolerp/react-native-audio-chunk-recorder@npm%3A0.3.11#~/.yarn/patches/@asolerp-react-native-audio-chunk-recorder-npm-0.3.11-081ce2cca4.patch":
+  version: 0.3.11
+  resolution: "@asolerp/react-native-audio-chunk-recorder@patch:@asolerp/react-native-audio-chunk-recorder@npm%3A0.3.11#~/.yarn/patches/@asolerp-react-native-audio-chunk-recorder-npm-0.3.11-081ce2cca4.patch::version=0.3.11&hash=437da9"
+  dependencies:
+    jotai: "npm:>=1.0.0"
+  peerDependencies:
+    react: ">=16.8.0 <20.0.0"
+    react-native: ">=0.60.0"
+  dependenciesMeta:
+    jotai:
+      optional: true
+  peerDependenciesMeta:
+    react:
+      optional: false
+    react-native:
+      optional: false
+  checksum: 10c0/16c295ae084d94f220485a7c40fac62aaa84904d43138629b3baedb18fad151da223b867a5b434d8817c2affd248a0d7cf42ff7c31a40ba8ccbabeb9623b3833
+  languageName: node
+  linkType: hard
+
 "@babel/code-frame@npm:^7.12.13, @babel/code-frame@npm:^7.20.0, @babel/code-frame@npm:^7.29.0, @babel/code-frame@npm:^7.29.7":
   version: 7.29.7
   resolution: "@babel/code-frame@npm:7.29.7"
@@ -6412,6 +6452,27 @@ __metadata:
   languageName: node
   linkType: hard
 
+"jotai@npm:>=1.0.0":
+  version: 2.20.1
+  resolution: "jotai@npm:2.20.1"
+  peerDependencies:
+    "@babel/core": ">=7.0.0"
+    "@babel/template": ">=7.0.0"
+    "@types/react": ">=17.0.0"
+    react: ">=17.0.0"
+  peerDependenciesMeta:
+    "@babel/core":
+      optional: true
+    "@babel/template":
+      optional: true
+    "@types/react":
+      optional: true
+    react:
+      optional: true
+  checksum: 10c0/a0d5104784efd5328aa25e29bb8e4e51d91c87d78afd0edd5dc90cdd1ee735828d3987adfcbe35b817ed921e6742794a0523b71467df49f52964c2275d6284f0
+  languageName: node
+  linkType: hard
+
 "js-tokens@npm:^3.0.0 || ^4.0.0, js-tokens@npm:^4.0.0":
   version: 4.0.0
   resolution: "js-tokens@npm:4.0.0"
@@ -7175,6 +7236,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "my-record-app@workspace:."
   dependencies:
+    "@asolerp/react-native-audio-chunk-recorder": "patch:@asolerp/react-native-audio-chunk-recorder@npm%3A0.3.11#~/.yarn/patches/@asolerp-react-native-audio-chunk-recorder-npm-0.3.11-081ce2cca4.patch"
     "@babel/core": "npm:^7.0.0"
     "@expo/log-box": "npm:55.0.12"
     "@expo/vector-icons": "npm:^15.0.2"

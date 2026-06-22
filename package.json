@@ -11,6 +11,7 @@
     "lint": "expo lint"
   },
   "dependencies": {
+    "@asolerp/react-native-audio-chunk-recorder": "patch:@asolerp/react-native-audio-chunk-recorder@npm%3A0.3.11#~/.yarn/patches/@asolerp-react-native-audio-chunk-recorder-npm-0.3.11-081ce2cca4.patch",
     "@babel/core": "^7.0.0",
     "@expo/log-box": "55.0.12",
     "@expo/vector-icons": "^15.0.2",

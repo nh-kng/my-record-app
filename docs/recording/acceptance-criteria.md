@@ -17,6 +17,10 @@ Browser checks should cover current Chromium and Safari where available.
   or finalize the same session twice.
 - **AC-006**: Denying microphone permission does not start recording and shows a
   recovery path.
+- **AC-007**: A completed chunk appears in the recorder screen within one chunk
+  interval without stopping the active recording.
+- **AC-008**: Stopping emits a final partial chunk and completed chunks play in
+  sequence as one logical session.
 
 ## Navigation and background
 
@@ -32,8 +36,8 @@ Browser checks should cover current Chromium and Safari where available.
 
 ## Output and devices
 
-- **AC-020**: Native output is an `.m4a` AAC mono file at the configured sample
-  rate and bitrate.
+- **AC-020**: Native output is mono 16 kHz WAV chunks on Android and AAC M4A
+  chunks on iOS, using the configured 30-second chunk interval.
 - **AC-021**: Web output uses a browser-supported MIME type and matching file
   extension and can be played after stopping.
 - **AC-022**: A selected microphone remains selected on the next launch when it
@@ -43,5 +47,5 @@ Browser checks should cover current Chromium and Safari where available.
 
 ## Release gate
 
-Run `yarn lint`, then complete AC-001 through AC-006 on every supported platform
+Run `yarn lint`, then complete AC-001 through AC-008 on every supported platform
 and the relevant platform scenarios above before releasing recording changes.

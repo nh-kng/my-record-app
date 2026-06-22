@@ -1,9 +1,9 @@
-import { useVoiceNotesState } from "@/components/pages/voice-notes/VoiceNotesStateProvider";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { BottomTabInset, MaxContentWidth, Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
-import { useAudioPlayback } from "@/hooks/useAudioPlayback";
+import { useAudioChunkPlayback } from "@/hooks/useAudioChunkPlayback";
+import { useRecordState } from "@/providers/recorder/RecordStateProvider";
 import { SymbolView, type AndroidSymbol, type SFSymbol } from "expo-symbols";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -11,6 +11,7 @@ import {
   Easing,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   View,
 } from "react-native";
@@ -53,16 +54,15 @@ export default function RecorderScreen() {
     recordState,
     elapsedMs,
     audioLevel,
-    lastAudio,
+    chunks,
+    lastRecording,
     startRecording,
     pauseRecording,
     resumeRecording,
     stopRecording,
     cancelRecording,
-    clearLastAudio,
-  } = useVoiceNotesState();
-
-  const playback = useAudioPlayback(lastAudio);
+    clearLastRecording,
+  } = useRecordState();
 
   const handleStart = useCallback(async () => {
     setPermissionDenied(false);
@@ -76,6 +76,11 @@ export default function RecorderScreen() {
   const isRecording = recordState === "recording";
   const isPaused = recordState === "paused";
   const isProcessing = recordState === "stopping";
+  const playback = useAudioChunkPlayback(
+    lastRecording,
+    chunks,
+    isRecording || isPaused,
+  );
 
   if (permissionDenied) {
     return (
@@ -164,7 +169,96 @@ export default function RecorderScreen() {
           />
         )}
 
-        {lastAudio && !isProcessing && (
+        {(isRecording || isPaused || isProcessing || chunks.length > 0) && (
+          <ThemedView type="backgroundElement" style={styles.chunkCard}>
+            <View style={styles.chunkHeader}>
+              <ThemedText type="smallBold">Recording chunks</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                {chunks.length} ready
+              </ThemedText>
+            </View>
+            <ScrollView
+              style={styles.chunkScroll}
+              contentContainerStyle={styles.chunkList}
+              nestedScrollEnabled
+            >
+              {chunks.map((chunk) => (
+                <View key={chunk.sequence} style={styles.chunkRow}>
+                  <View style={styles.chunkIdentity}>
+                    <View
+                      style={[
+                        styles.chunkDot,
+                        {
+                          backgroundColor: chunk.isFinal
+                            ? "#E11D48"
+                            : "#22C55E",
+                        },
+                      ]}
+                    />
+                    <ThemedText type="smallBold">
+                      Chunk {chunk.sequence}
+                    </ThemedText>
+                  </View>
+                  <View style={styles.chunkDetails}>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {formatBytes(chunk.sizeBytes)} ·{" "}
+                      {chunk.isFinal ? "Final" : "Ready"}
+                    </ThemedText>
+                    <Pressable
+                      onPress={() => playback.toggleChunk(chunk)}
+                      hitSlop={8}
+                      style={({ pressed }) => [
+                        styles.chunkPlayButton,
+                        { backgroundColor: theme.backgroundSelected },
+                        pressed && styles.pressed,
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        playback.activeChunkSequence === chunk.sequence
+                          ? `Pause chunk ${chunk.sequence}`
+                          : `Play chunk ${chunk.sequence}`
+                      }
+                    >
+                      <SymbolView
+                        tintColor={theme.text}
+                        name={{
+                          ios:
+                            playback.activeChunkSequence === chunk.sequence
+                              ? "pause.fill"
+                              : "play.fill",
+                          android:
+                            playback.activeChunkSequence === chunk.sequence
+                              ? "pause"
+                              : "play_arrow",
+                          web:
+                            playback.activeChunkSequence === chunk.sequence
+                              ? "pause"
+                              : "play_arrow",
+                        }}
+                        size={16}
+                      />
+                    </Pressable>
+                  </View>
+                </View>
+              ))}
+              {(isRecording || isPaused) && (
+                <View style={styles.chunkRow}>
+                  <View style={styles.chunkIdentity}>
+                    <View style={[styles.chunkDot, styles.chunkDotPending]} />
+                    <ThemedText type="smallBold">
+                      Chunk {chunks.length + 1}
+                    </ThemedText>
+                  </View>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {isPaused ? "Paused" : "Recording…"}
+                  </ThemedText>
+                </View>
+              )}
+            </ScrollView>
+          </ThemedView>
+        )}
+
+        {lastRecording && !isProcessing && (
           <ThemedView type="backgroundElement" style={styles.lastCard}>
             <View style={styles.lastCardHeader}>
               <ThemedText type="smallBold">Last recording</ThemedText>
@@ -196,13 +290,15 @@ export default function RecorderScreen() {
               </Pressable>
             </View>
             <ThemedText type="small" themeColor="textSecondary">
-              {lastAudio.fileName}
+              {formatDuration(lastRecording.durationMillis)} ·{" "}
+              {lastRecording.chunks.length}{" "}
+              {lastRecording.chunks.length === 1 ? "chunk" : "chunks"}
             </ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
-              {lastAudio.mimeType} · {formatBytes(lastAudio.blob.size)}
+              {formatBytes(lastRecording.totalSizeBytes)} total
             </ThemedText>
             <Pressable
-              onPress={clearLastAudio}
+              onPress={clearLastRecording}
               hitSlop={8}
               style={({ pressed }) => [
                 styles.discardButton,
@@ -497,6 +593,54 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.five,
     paddingHorizontal: Spacing.four,
     borderRadius: Spacing.four,
+  },
+  chunkCard: {
+    gap: Spacing.two,
+    padding: Spacing.three,
+    borderRadius: Spacing.four,
+  },
+  chunkHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  chunkScroll: {
+    maxHeight: 220,
+  },
+  chunkList: {
+    gap: Spacing.one,
+  },
+  chunkRow: {
+    minHeight: 36,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: Spacing.two,
+  },
+  chunkIdentity: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.two,
+  },
+  chunkDetails: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.two,
+  },
+  chunkPlayButton: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  chunkDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  chunkDotPending: {
+    backgroundColor: "#F59E0B",
   },
   liveNotification: {
     position: "relative",

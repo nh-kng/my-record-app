@@ -1,0 +1,15 @@
+diff --git a/lib/NativeAudioChunkRecorder.js b/lib/NativeAudioChunkRecorder.js
+index 66043185815bf0398def9ece2147c2db0630bd5d..462e4c08a414f46243b3ab7b786f8eded91ca1aa 100644
+--- a/lib/NativeAudioChunkRecorder.js
++++ b/lib/NativeAudioChunkRecorder.js
+@@ -6,6 +6,10 @@ const { AudioChunkRecorder } = react_native_1.NativeModules;
+ if (!AudioChunkRecorder) {
+     throw new Error("AudioChunkRecorder native module is not available. Make sure you have properly installed and linked the react-native-audio-chunk-recorder package.");
+ }
++// React Native 0.65+ requires native emitter modules to expose listener-count
++// hooks. This legacy bridge module emits events correctly but omits the hooks.
++AudioChunkRecorder.addListener ??= () => { };
++AudioChunkRecorder.removeListeners ??= () => { };
+ exports.NativeAudioChunkRecorder = AudioChunkRecorder;
+ // Event emitter for native events
+ exports.AudioChunkRecorderEventEmitter = new react_native_1.NativeEventEmitter(AudioChunkRecorder);
