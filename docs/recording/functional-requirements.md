@@ -15,15 +15,19 @@
 
 - **REC-010**: Start must create at most one active recording session.
 - **REC-011**: An active session must support pause and resume without creating a
-  second output file.
-- **REC-012**: Stop must finalize the session and expose one playable audio
-  result containing a blob, file name, and MIME type.
+  second logical recording session.
+- **REC-012**: Stop must finalize the session and expose one completed
+  `RecordingSession` containing ordered chunks, ordered playback URIs, total
+  duration, and total size.
 - **REC-013**: Cancel must stop the session without exposing the captured audio
   as the latest recording.
 - **REC-014**: Recording operations must be serialized so rapid repeated actions
   cannot overlap recorder preparation, pause, resume, stop, or cancel.
 - **REC-015**: The audio session must be returned to non-recording mode after
   stop, cancel, startup failure, or recorder teardown.
+- **REC-016**: Android must hydrate the latest native recording state and saved
+  chunk list when the hook mounts so UI state can recover after backgrounding or
+  screen remounts.
 
 ## Status and controls
 
@@ -39,11 +43,13 @@
 
 ## Completed audio
 
-- **REC-030**: Native output must use mono AAC audio in an `.m4a` container at
-  44.1 kHz and 128 kbps.
-- **REC-031**: Web output must choose a MIME type supported by the browser and
-  use a matching file extension.
-- **REC-032**: The latest completed recording must support play and pause.
-- **REC-033**: Starting a new recording must replace the previous "latest"
+- **REC-030**: Android output must use mono PCM WAV chunks at 16 kHz.
+- **REC-031**: iOS output must use chunk files with MIME type `audio/mp4`,
+  requested at 44.1 kHz and 64 kbps through the native chunk recorder.
+- **REC-032**: Web output must choose a MIME type supported by the browser and
+  use a matching container emitted by `MediaRecorder`.
+- **REC-033**: Each completed chunk must be independently playable so the app
+  can play the session as an ordered playlist without container merging.
+- **REC-034**: The latest completed recording must support play and pause.
+- **REC-035**: Starting a new recording must replace the previous "latest"
   result only after the new recording stops successfully.
-

@@ -27,7 +27,7 @@ __metadata:
 
 "@asolerp/react-native-audio-chunk-recorder@patch:@asolerp/react-native-audio-chunk-recorder@npm%3A0.3.11#~/.yarn/patches/@asolerp-react-native-audio-chunk-recorder-npm-0.3.11-081ce2cca4.patch":
   version: 0.3.11
-  resolution: "@asolerp/react-native-audio-chunk-recorder@patch:@asolerp/react-native-audio-chunk-recorder@npm%3A0.3.11#~/.yarn/patches/@asolerp-react-native-audio-chunk-recorder-npm-0.3.11-081ce2cca4.patch::version=0.3.11&hash=437da9"
+  resolution: "@asolerp/react-native-audio-chunk-recorder@patch:@asolerp/react-native-audio-chunk-recorder@npm%3A0.3.11#~/.yarn/patches/@asolerp-react-native-audio-chunk-recorder-npm-0.3.11-081ce2cca4.patch::version=0.3.11&hash=28df6e"
   dependencies:
     jotai: "npm:>=1.0.0"
   peerDependencies:
@@ -41,7 +41,7 @@ __metadata:
       optional: false
     react-native:
       optional: false
-  checksum: 10c0/16c295ae084d94f220485a7c40fac62aaa84904d43138629b3baedb18fad151da223b867a5b434d8817c2affd248a0d7cf42ff7c31a40ba8ccbabeb9623b3833
+  checksum: 10c0/ea556c1cffcf285e01a60b47269bceff4622d3846b6a1e7eb4c623c942050aef7a5ecac8255dac68fc122a997a746e27f6fb371486ad45857e2b18028258e3dc
   languageName: node
   linkType: hard
 

@@ -5,6 +5,7 @@ import {
 import {
   requestNotificationPermissionsAsync,
   requestRecordingPermissionsAsync,
+  setAudioModeAsync,
 } from "expo-audio";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform } from "react-native";
@@ -22,6 +23,17 @@ const FINAL_CHUNK_TIMEOUT_MS = 1500;
 
 const sleep = (milliseconds: number) =>
   new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+const setRecordingAudioMode = async (allowsRecording: boolean) => {
+  await setAudioModeAsync({
+    allowsRecording,
+    playsInSilentMode: true,
+    shouldPlayInBackground: false,
+    shouldRouteThroughEarpiece: false,
+    interruptionMode: "doNotMix",
+    ...(allowsRecording ? { allowsBackgroundRecording: true } : null),
+  });
+};
 
 const toFileUri = (path: string) =>
   path.startsWith("file://") ? path : `file://${path}`;
@@ -91,7 +103,7 @@ export function useChunkRecording({
     () => ({
       autoCheckPermissions: false,
       defaultRecordingOptions: {
-        sampleRate: 16000,
+        sampleRate: Platform.OS === "ios" ? 44100 : 16000,
         bitRate: 64000,
         chunkSeconds,
       },
@@ -140,9 +152,15 @@ export function useChunkRecording({
         await clearSessionInternal();
         cancellingRef.current = false;
         startedAtRef.current = Date.now();
-        await recorder.startRecording();
-        recordingIntentRef.current = true;
-        pausedRef.current = false;
+        try {
+          await setRecordingAudioMode(true);
+          await recorder.startRecording();
+          recordingIntentRef.current = true;
+          pausedRef.current = false;
+        } catch (error) {
+          await setRecordingAudioMode(false).catch(console.error);
+          throw error;
+        }
       }),
     [clearSessionInternal, recorder, runExclusive],
   );
@@ -211,6 +229,7 @@ export function useChunkRecording({
           recordingIntentRef.current = false;
           pausedRef.current = false;
           setIsProcessing(false);
+          await setRecordingAudioMode(false).catch(console.error);
           onAudioLevelRef.current?.(0);
         }
       }),
@@ -231,6 +250,7 @@ export function useChunkRecording({
           recordingIntentRef.current = false;
           pausedRef.current = false;
           cancellingRef.current = false;
+          await setRecordingAudioMode(false).catch(console.error);
           onAudioLevelRef.current?.(0);
         }
       }),

@@ -13,3 +13,62 @@ index 66043185815bf0398def9ece2147c2db0630bd5d..462e4c08a414f46243b3ab7b786f8ede
  exports.NativeAudioChunkRecorder = AudioChunkRecorder;
  // Event emitter for native events
  exports.AudioChunkRecorderEventEmitter = new react_native_1.NativeEventEmitter(AudioChunkRecorder);
+diff --git a/ios/AudioChunkRecorder.m b/ios/AudioChunkRecorder.m
+index 16b41288201f96cc578ce1b4f296cbdde06327f0..f093b0e8d89a78cb419a0f948b6bd4fdfbfe655c 100644
+--- a/ios/AudioChunkRecorder.m
++++ b/ios/AudioChunkRecorder.m
+@@ -340,18 +340,19 @@ RCT_EXPORT_METHOD(clearAllChunkFiles:(RCTPromiseResolveBlock)resolve
+     self.chunkStartTime = [NSDate timeIntervalSinceReferenceDate];
+     self.accumulatedRecordingTime = 0.0;
+     
+-    // Pre-configure settings to minimize setup time
+-    NSDictionary *settings = @{
+-        AVFormatIDKey: @(kAudioFormatMPEG4AAC),
+-        AVSampleRateKey: @(self.sampleRate),
+-        AVNumberOfChannelsKey: @1,
+-        AVEncoderAudioQualityKey: @(AVAudioQualityMedium),
+-        AVEncoderBitRateKey: @(self.bitRate)
++    NSDictionary *(^makeAACSettings)(double) = ^NSDictionary *(double sampleRate) {
++        return @{
++            AVFormatIDKey: @(kAudioFormatMPEG4AAC),
++            AVSampleRateKey: @(sampleRate),
++            AVNumberOfChannelsKey: @1,
++            AVEncoderAudioQualityKey: @(AVAudioQualityMedium),
++            AVEncoderBitRateKey: @(self.bitRate)
++        };
+     };
+ 
+     // Create and configure recorder quickly to minimize audio level interruption
+     AVAudioRecorder *newRecorder = [[AVAudioRecorder alloc] initWithURL:fileURL
+-                                                                settings:settings
++                                                                settings:makeAACSettings(self.sampleRate)
+                                                                    error:outError];
+     if (!newRecorder) { 
+         return NO; 
+@@ -366,12 +367,21 @@ RCT_EXPORT_METHOD(clearAllChunkFiles:(RCTPromiseResolveBlock)resolve
+     
+     // Prepare and start recording atomically
+     if (![newRecorder prepareToRecord]) {
+-        if (outError) {
+-            *outError = [NSError errorWithDomain:kRecorderErrorDomain
+-                                            code:1006
+-                                        userInfo:@{NSLocalizedDescriptionKey: @"Failed to prepare recording"}];
++        NSLog(@"AudioChunkRecorder: AAC prepare failed at %.0f Hz, retrying at 44100 Hz", self.sampleRate);
++        newRecorder = [[AVAudioRecorder alloc] initWithURL:fileURL
++                                                  settings:makeAACSettings(44100.0)
++                                                     error:outError];
++        newRecorder.meteringEnabled = YES;
++        self.sampleRate = 44100.0;
++
++        if (!newRecorder || ![newRecorder prepareToRecord]) {
++            if (outError) {
++                *outError = [NSError errorWithDomain:kRecorderErrorDomain
++                                                code:1006
++                                            userInfo:@{NSLocalizedDescriptionKey: @"Failed to prepare recording"}];
++            }
++            return NO;
+         }
+-        return NO;
+     }
+     
+     // Replace old recorder with new one

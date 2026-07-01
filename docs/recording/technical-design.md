@@ -18,11 +18,13 @@
 idle -> recording -> paused -> recording
   ^         |          |
   |         +----------+-- cancel
-  +----------------------- stop -> stopping -> idle + latest audio
+  +----------------------- stop -> stopping -> completed session -> idle UI
 ```
 
 Only one recorder owns the active session. UI state is derived from recorder
 flags, while recording operations pass through a promise queue to prevent races.
+On Android, the hook also hydrates native service state and persisted chunks on
+mount so the JS tree can rejoin an in-progress or just-finished session.
 
 ## Output contract
 
@@ -48,9 +50,10 @@ type RecordingSession = {
 };
 ```
 
-Android emits PCM WAV chunks, iOS emits AAC M4A chunks, and web emits the first
-MIME type supported by `MediaRecorder`. Completed sessions play through an
-ordered `expo-audio` playlist instead of merging container files.
+Android emits PCM WAV chunks, iOS emits `audio/mp4` chunks from the native chunk
+recorder, and web emits the first MIME type supported by `MediaRecorder`.
+Completed sessions play through an ordered `expo-audio` playlist instead of
+merging container files.
 
 ## Design constraints
 
@@ -58,6 +61,8 @@ ordered `expo-audio` playlist instead of merging container files.
   recording.
 - Notification, widget, and recorder-screen actions must invoke the same shared
   operations.
+- Android session state must be representable both as live native service state
+  and as the normalized `RecordingSession` emitted to React on completion.
 - Metering and timers are presentation signals; finalized recorder output is the
   authority for the saved file.
 - Native permission or service changes must stay aligned between `app.json` and

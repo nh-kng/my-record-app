@@ -9,8 +9,8 @@ Browser checks should cover current Chromium and Safari where available.
   elapsed time and metering begin updating.
 - **AC-002**: Pause freezes elapsed time and metering; resume continues the same
   session.
-- **AC-003**: Stop produces one playable result with a non-zero size and returns
-  the UI to idle.
+- **AC-003**: Stop produces one completed session with at least one playable
+  chunk, non-zero total size, and an idle UI state after completion.
 - **AC-004**: Cancel returns to idle and does not replace the latest completed
   recording.
 - **AC-005**: Repeated rapid control presses do not create two recorders, crash,
@@ -36,8 +36,8 @@ Browser checks should cover current Chromium and Safari where available.
 
 ## Output and devices
 
-- **AC-020**: Native output is mono 16 kHz WAV chunks on Android and AAC M4A
-  chunks on iOS, using the configured 30-second chunk interval.
+- **AC-020**: Native output is mono 16 kHz WAV chunks on Android and
+  `audio/mp4` chunks on iOS, using the configured 30-second chunk interval.
 - **AC-021**: Web output uses a browser-supported MIME type and matching file
   extension and can be played after stopping.
 - **AC-022**: A selected microphone remains selected on the next launch when it

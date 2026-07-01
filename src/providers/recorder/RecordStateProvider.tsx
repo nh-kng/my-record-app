@@ -7,6 +7,7 @@ import React, {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
 } from "react";
@@ -61,6 +62,7 @@ export function RecordStateProvider({
     cancelRecording,
     chunks,
     clearSession,
+    durationMillis,
   } = useChunkRecording({
     chunkSeconds: 30,
     onComplete: (session) => {
@@ -70,6 +72,10 @@ export function RecordStateProvider({
       setAudioLevel(level);
     },
   });
+
+  useEffect(() => {
+    setElapsedMs(durationMillis);
+  }, [durationMillis]);
 
   const recordState: RecordState = isProcessing
     ? "stopping"

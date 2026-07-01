@@ -3,6 +3,8 @@
   <string name="recording_notification_channel_name">Ghi âm</string>
   <string name="recording_notification_channel_description">Hiển thị thông báo cố định khi đang ghi âm giọng nói.</string>
   <string name="recording_notification_text">Đang ghi âm...</string>
+  <string name="recording_notification_paused_text">Đã tạm dừng ghi âm</string>
+  <string name="recording_notification_stopping_text">Đang lưu bản ghi...</string>
   <string name="recording_notification_action_pause">Tạm dừng</string>
   <string name="recording_notification_action_resume">Tiếp tục</string>
   <string name="recording_notification_action_stop">Dừng</string>

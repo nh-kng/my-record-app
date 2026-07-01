@@ -8,7 +8,10 @@ These constraints follow the [Expo SDK 55 `expo-audio` reference](https://docs.e
   recorder preparation.
 - **PLAT-002**: Native background recording must also enable
   `allowsBackgroundRecording` at runtime.
-- **PLAT-003**: Headphone or Bluetooth disconnection may stop audio; the UI must
+- **PLAT-003**: Runtime audio mode must keep `playsInSilentMode: true`,
+  `shouldRouteThroughEarpiece: false`, and `interruptionMode: "doNotMix"` while
+  recording is active.
+- **PLAT-004**: Headphone or Bluetooth disconnection may stop audio; the UI must
   converge to a non-recording state if the recorder is no longer active.
 
 ## Android
@@ -44,4 +47,3 @@ These constraints follow the [Expo SDK 55 `expo-audio` reference](https://docs.e
 Changes to the `expo-audio` config plugin require a new native build. The
 expected plugin settings are `recordAudioAndroid: true` and
 `enableBackgroundRecording: true`, plus a user-facing microphone message.
-

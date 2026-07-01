@@ -43,12 +43,5 @@
         <data android:scheme="myrecordapp"/>
       </intent-filter>
     </activity>
-    <receiver android:name="com.pmskhangnh.myrecordapp.recording.RecordingActionReceiver" android:exported="false">
-      <intent-filter>
-        <action android:name="com.pmskhangnh.myrecordapp.action.TOGGLE_PAUSE"/>
-        <action android:name="com.pmskhangnh.myrecordapp.action.STOP"/>
-        <action android:name="com.pmskhangnh.myrecordapp.action.CANCEL"/>
-      </intent-filter>
-    </receiver>
   </application>
 </manifest>

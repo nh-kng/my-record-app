@@ -1,10 +1,6 @@
 import { useThemeTokens } from "@/components/theme/useThemeTokens";
 import { ThemedText } from "@/components/themed-text";
-import { useRecordingNotification } from "@/hooks/useRecordingNotification";
-import {
-  formatElapsedTime,
-  useRecordingTimer,
-} from "@/hooks/useRecordingTimer";
+import { formatElapsedTime } from "@/hooks/useRecordingTimer";
 import { useRecordState } from "@/providers/recorder/RecordStateProvider";
 import { useRouter } from "expo-router";
 import { SymbolView, type AndroidSymbol, type SFSymbol } from "expo-symbols";
@@ -38,10 +34,7 @@ export function FloatingRecordingWidget() {
     resumeRecording,
     stopRecording,
     cancelRecording,
-    setElapsedMs,
   } = useRecordState();
-
-  useRecordingTimer(recordState, setElapsedMs);
 
   const startX = width - WIDGET_WIDTH - EDGE_PADDING;
   const startY = insets.top + EDGE_PADDING;
@@ -52,18 +45,7 @@ export function FloatingRecordingWidget() {
   const savedY = useSharedValue(startY);
 
   const isPaused = recordState === "paused";
-  const isActive = isGlobalWidgetVisible;
   const accentColor = isPaused ? PAUSED_ACCENT : RECORDING_ACCENT;
-
-  useRecordingNotification({
-    isActive,
-    isPaused,
-    durationMillis: elapsedMs,
-    onPause: pauseRecording,
-    onResume: resumeRecording,
-    onStop: stopRecording,
-    onCancel: cancelRecording,
-  });
 
   const panGesture = Gesture.Pan()
     .onUpdate((event) => {
