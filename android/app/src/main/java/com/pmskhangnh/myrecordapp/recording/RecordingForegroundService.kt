@@ -10,7 +10,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import androidx.core.app.NotificationCompat
+import android.os.SystemClock
+import android.util.Log
 import com.pmskhangnh.myrecordapp.MainActivity
 import com.pmskhangnh.myrecordapp.R
 
@@ -20,6 +21,7 @@ class RecordingForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val action = intent?.action ?: ACTION_START
+
         when (action) {
             ACTION_START -> handleStart(
                 elapsedAtStartMillis = intent?.getLongExtra(EXTRA_ELAPSED_MILLIS, 0L) ?: 0L,
@@ -32,15 +34,18 @@ class RecordingForegroundService : Service() {
 
             ACTION_STOP -> handleStop()
         }
+
         return START_NOT_STICKY
     }
 
     private fun handleStart(elapsedAtStartMillis: Long) {
         ensureChannel()
+
         val notification = buildNotification(
             paused = false,
             elapsedMillis = elapsedAtStartMillis,
         )
+
         startForegroundCompat(NOTIFICATION_ID, notification)
     }
 
@@ -49,6 +54,7 @@ class RecordingForegroundService : Service() {
             paused = paused,
             elapsedMillis = elapsedMillis,
         )
+
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.notify(NOTIFICATION_ID, notification)
     }
@@ -56,7 +62,14 @@ class RecordingForegroundService : Service() {
     private fun handleStop() {
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.cancel(NOTIFICATION_ID)
-        stopForeground(STOP_FOREGROUND_REMOVE)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
+
         stopSelf()
     }
 
@@ -78,10 +91,13 @@ class RecordingForegroundService : Service() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             return
         }
+
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
         if (manager.getNotificationChannel(CHANNEL_ID) != null) {
             return
         }
+
         val channel = NotificationChannel(
             CHANNEL_ID,
             getString(R.string.recording_notification_channel_name),
@@ -93,19 +109,17 @@ class RecordingForegroundService : Service() {
             enableVibration(false)
             setSound(null, null)
         }
+
         manager.createNotificationChannel(channel)
     }
 
     private fun buildNotification(paused: Boolean, elapsedMillis: Long): Notification {
-        val accentColor = if (paused) {
-            R.color.recording_accent_paused
-        } else {
-            R.color.recording_accent
-        }
+        val statusText = getString(R.string.recording_notification_text)
 
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
+
         val openAppPending = PendingIntent.getActivity(
             this,
             REQUEST_OPEN,
@@ -113,38 +127,27 @@ class RecordingForegroundService : Service() {
             pendingIntentFlags(mutable = false),
         )
 
-        val titleRes = if (paused) {
-            R.string.recording_notification_title_paused
-        } else {
-            R.string.recording_notification_title
-        }
-
-        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = newNotificationBuilder()
             .setSmallIcon(R.drawable.ic_notif_mic)
-            .setColor(getColor(accentColor))
-            .setContentTitle(getString(titleRes))
-            .setContentText(getString(R.string.recording_notification_text))
+            .setColor(getColorCompat(R.color.recording_accent))
             .setContentIntent(openAppPending)
+            .setDeleteIntent(actionPending(ACTION_CANCEL))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setShowWhen(false)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setPriority(Notification.PRIORITY_LOW)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setColorized(false)
 
-        if (paused) {
-            builder.setUsesChronometer(false)
-            builder.setContentText(formatElapsed(elapsedMillis))
-        } else {
-            val now = System.currentTimeMillis()
-            builder.setUsesChronometer(true)
-            builder.setWhen(now - elapsedMillis)
-            builder.setChronometerCountDown(false)
-        }
+        applyTimerStyle(
+            builder = builder,
+            elapsedMillis = elapsedMillis,
+            statusText = statusText,
+            paused = paused,
+        )
 
         builder.addAction(
-            NotificationCompat.Action.Builder(
+            Notification.Action.Builder(
                 if (paused) R.drawable.ic_notif_play else R.drawable.ic_notif_pause,
                 getString(
                     if (paused) R.string.recording_notification_action_resume
@@ -153,22 +156,135 @@ class RecordingForegroundService : Service() {
                 actionPending(ACTION_TOGGLE_PAUSE),
             ).build()
         )
+
         builder.addAction(
-            NotificationCompat.Action.Builder(
+            Notification.Action.Builder(
                 R.drawable.ic_notif_stop,
                 getString(R.string.recording_notification_action_stop),
                 actionPending(ACTION_STOP),
             ).build()
         )
+
         builder.addAction(
-            NotificationCompat.Action.Builder(
+            Notification.Action.Builder(
                 R.drawable.ic_notif_close,
                 getString(R.string.recording_notification_action_cancel),
                 actionPending(ACTION_CANCEL),
             ).build()
         )
 
-        return builder.build()
+        return builder.build().also(::logPromotionDiagnostics)
+    }
+
+    private fun applyTimerStyle(
+        builder: Notification.Builder,
+        elapsedMillis: Long,
+        statusText: String,
+        paused: Boolean,
+    ) {
+        val elapsedText = formatElapsed(elapsedMillis)
+
+        if (!paused && applyMetricTimerStyle(builder, elapsedMillis, statusText)) {
+            return
+        }
+
+        builder
+            .setContentTitle(elapsedText)
+            .setContentText(statusText)
+            .setUsesChronometer(false)
+            .setShowWhen(false)
+            .setWhen(0)
+            .setStyle(
+                Notification.BigTextStyle()
+                    .setBigContentTitle(elapsedText)
+                    .bigText(statusText)
+            )
+    }
+
+    private fun applyMetricTimerStyle(
+        builder: Notification.Builder,
+        elapsedMillis: Long,
+        statusText: String,
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < API_LEVEL_METRIC_STYLE) {
+            return false
+        }
+
+        return runCatching {
+            val metricStyleClass = Class.forName("android.app.Notification\$MetricStyle")
+            val metricClass = Class.forName("android.app.Notification\$Metric")
+            val timeDifferenceClass = Class.forName("android.app.Notification\$Metric\$TimeDifference")
+            val format = metricFormatChronometer(timeDifferenceClass, metricClass)
+            val startTime = (SystemClock.elapsedRealtime() - elapsedMillis).coerceAtLeast(0L)
+            val timeDifference = timeDifferenceClass
+                .getMethod("forStopwatch", Long::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+                .invoke(null, startTime, format)
+
+            val metricConstructor = metricClass.constructors.first { constructor ->
+                val parameterTypes = constructor.parameterTypes
+                parameterTypes.size == 2 &&
+                        parameterTypes[0].isAssignableFrom(timeDifference.javaClass) &&
+                        parameterTypes[1].isAssignableFrom(String::class.java)
+            }
+            val metric = metricConstructor.newInstance(timeDifference, "Elapsed")
+            val metricStyle = metricStyleClass.getConstructor().newInstance()
+
+            metricStyleClass.getMethod("addMetric", metricClass).invoke(metricStyle, metric)
+            metricStyleClass.getMethod("setCriticalMetric", Int::class.javaPrimitiveType)
+                .invoke(metricStyle, 0)
+
+            builder
+                .setContentTitle(getString(R.string.app_name))
+                .setContentText(statusText)
+                .setUsesChronometer(false)
+                .setShowWhen(false)
+                .setStyle(metricStyle as Notification.Style)
+
+            true
+        }.getOrElse { error ->
+            Log.w(TAG, "Unable to apply MetricStyle notification", error)
+            false
+        }
+    }
+
+    private fun metricFormatChronometer(
+        timeDifferenceClass: Class<*>,
+        metricClass: Class<*>,
+    ): Int {
+        return sequenceOf(
+            timeDifferenceClass,
+            metricClass,
+        ).firstNotNullOfOrNull { owner ->
+            runCatching {
+                owner.getField("FORMAT_CHRONOMETER_AUTOMATIC").getInt(null)
+            }.getOrNull() ?: runCatching {
+                owner.getField("FORMAT_CHRONOMETER").getInt(null)
+            }.getOrNull()
+        } ?: METRIC_FORMAT_CHRONOMETER_FALLBACK
+    }
+
+    private fun newNotificationBuilder(): Notification.Builder {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+    }
+
+    private fun logPromotionDiagnostics(notification: Notification) {
+        if (Build.VERSION.SDK_INT < 36) {
+            return
+        }
+
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        Log.d(
+            TAG,
+            "Live update diagnostics: " +
+                    "promotable=${notification.hasPromotableCharacteristics()}, " +
+                    "canPostPromoted=${manager.canPostPromotedNotifications()}",
+        )
     }
 
     private fun actionPending(action: String): PendingIntent {
@@ -176,6 +292,7 @@ class RecordingForegroundService : Service() {
             this.action = action
             setPackage(packageName)
         }
+
         return PendingIntent.getBroadcast(
             this,
             action.hashCode(),
@@ -186,14 +303,31 @@ class RecordingForegroundService : Service() {
 
     private fun pendingIntentFlags(mutable: Boolean): Int {
         var flags = PendingIntent.FLAG_UPDATE_CURRENT
-        if (mutable) {
+
+        flags = if (mutable) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                flags = flags or PendingIntent.FLAG_MUTABLE
+                flags or PendingIntent.FLAG_MUTABLE
+            } else {
+                flags
             }
         } else {
-            flags = flags or PendingIntent.FLAG_IMMUTABLE
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                flags or PendingIntent.FLAG_IMMUTABLE
+            } else {
+                flags
+            }
         }
+
         return flags
+    }
+
+    private fun getColorCompat(colorRes: Int): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            getColor(colorRes)
+        } else {
+            @Suppress("DEPRECATION")
+            resources.getColor(colorRes)
+        }
     }
 
     private fun formatElapsed(elapsedMillis: Long): String {
@@ -201,6 +335,7 @@ class RecordingForegroundService : Service() {
         val hours = totalSeconds / 3600
         val minutes = (totalSeconds % 3600) / 60
         val seconds = totalSeconds % 60
+
         return if (hours > 0) {
             String.format("%d:%02d:%02d", hours, minutes, seconds)
         } else {
@@ -209,6 +344,9 @@ class RecordingForegroundService : Service() {
     }
 
     companion object {
+        private const val TAG = "RecordingForegroundSvc"
+        private const val API_LEVEL_METRIC_STYLE = 37
+        private const val METRIC_FORMAT_CHRONOMETER_FALLBACK = 1
         const val CHANNEL_ID = "recording_foreground_v1"
         const val NOTIFICATION_ID = 8411
         const val ACTION_START = "com.pmskhangnh.myrecordapp.action.START"
@@ -216,8 +354,10 @@ class RecordingForegroundService : Service() {
         const val ACTION_STOP = "com.pmskhangnh.myrecordapp.action.STOP"
         const val ACTION_TOGGLE_PAUSE = "com.pmskhangnh.myrecordapp.action.TOGGLE_PAUSE"
         const val ACTION_CANCEL = "com.pmskhangnh.myrecordapp.action.CANCEL"
+
         const val EXTRA_ELAPSED_MILLIS = "extra_elapsed_millis"
         const val EXTRA_PAUSED = "extra_paused"
+
         private const val REQUEST_OPEN = 101
 
         fun start(context: Context, elapsedAtStartMillis: Long) {
@@ -225,6 +365,7 @@ class RecordingForegroundService : Service() {
                 action = ACTION_START
                 putExtra(EXTRA_ELAPSED_MILLIS, elapsedAtStartMillis)
             }
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
             } else {
@@ -238,6 +379,7 @@ class RecordingForegroundService : Service() {
                 putExtra(EXTRA_PAUSED, paused)
                 putExtra(EXTRA_ELAPSED_MILLIS, elapsedMillis)
             }
+
             context.startService(intent)
         }
 
@@ -245,6 +387,7 @@ class RecordingForegroundService : Service() {
             val intent = Intent(context, RecordingForegroundService::class.java).apply {
                 action = ACTION_STOP
             }
+
             context.startService(intent)
         }
     }
